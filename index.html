@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Кулинарный помощник</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root{ --card:#fff; --bg:#fafafa; --text:#111; --muted:#6b7280; --ring:rgba(51,144,236,.35); }
+    html.dark{ --card:#1b1c1f; --bg:#121315; --text:#f5f6fa; --muted:#a2a8b5; --ring:rgba(51,144,236,.45); }
+    body{ background:var(--bg); color:var(--text); }
+    .card{ background:var(--card); box-shadow:0 8px 30px rgba(0,0,0,.08); border-radius:18px; }
+    .chip{ border:1px solid rgba(0,0,0,.08); padding:.35rem .6rem; border-radius:999px; font-size:.8rem; }
+    .btn{ border-radius:12px; padding:.7rem 1rem; font-weight:600; }
+    ::selection{ background:#3390ec22; }
+  </style>
+</head>
+<body class="min-h-dvh p-4">
+  <div id="app" class="max-w-2xl mx-auto space-y-4">
+    <!-- Header -->
+    <header class="flex items-center justify-between">
+      <div>
+        <h1 class="text-xl font-bold">Кулинарный помощник</h1>
+        <p class="text-sm text-gray-500">Парсинг рецептов • Масштабирование • Список покупок</p>
+      </div>
+      <button id="btnTheme" class="chip">Тема</button>
+    </header>
+
+    <!-- Input card -->
+    <section class="card p-4">
+      <label class="block text-sm mb-2">Вставьте ингредиенты (по одному на строке)</label>
+      <textarea id="ingredientsInput" rows="6" class="w-full p-3 rounded-lg bg-white/70 dark:bg-white/5 border border-gray-200 dark:border-white/10 focus:outline-none focus:ring-2" placeholder="2 яйца\n150 г муки\n1 ст. л. сахара\n200 мл молока\nщепотка соли"></textarea>
+
+      <div class="mt-3 flex items-center gap-2 flex-wrap">
+        <span class="chip">Порции:</span>
+        <button data-scale="0.5" class="chip">×0.5</button>
+        <button data-scale="2" class="chip">×2</button>
+        <button data-scale="3" class="chip">×3</button>
+        <input id="customScale" type="number" step="0.1" min="0.1" value="1" class="chip w-20 text-center" />
+        <button id="btnApplyScale" class="btn bg-blue-600 text-white">Применить</button>
+      </div>
+
+      <div class="mt-4 flex gap-2 flex-wrap">
+        <button id="btnParse" class="btn bg-gray-900 text-white">Разобрать</button>
+        <button id="btnClear" class="btn bg-gray-200">Очистить</button>
+        <button id="btnFav" class="btn bg-amber-500 text-white">В избранное</button>
+      </div>
+    </section>
+
+    <!-- Output card -->
+    <section class="card p-4">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold">Список покупок</h2>
+        <div class="text-sm text-gray-500" id="portionNote">Коэффициент: 1×</div>
+      </div>
+      <ul id="shoppingList" class="mt-2 space-y-2"></ul>
+      <div class="mt-4 flex gap-2 flex-wrap">
+        <button id="btnCopy" class="btn bg-blue-600 text-white">Скопировать</button>
+        <button id="btnShare" class="btn bg-gray-900 text-white">Поделиться</button>
+      </div>
+    </section>
+
+    <!-- Converter card -->
+    <section class="card p-4">
+      <h2 class="font-semibold mb-2">Конвертер мер</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <input id="convAmount" type="number" step="0.1" placeholder="Количество" class="chip" />
+        <select id="convFrom" class="chip"></select>
+        <select id="convTo" class="chip"></select>
+      </div>
+      <div class="mt-3 text-sm text-gray-500" id="convHint">Поддержка: мука, сахар, молоко, вода, масло растит.</div>
+      <div class="mt-2 font-semibold" id="convResult">—</div>
+    </section>
+
+    <!-- Favorites card -->
+    <section class="card p-4">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold">Избранное</h2>
+        <button id="btnClearFav" class="chip">Очистить</button>
+      </div>
+      <ul id="favList" class="mt-2 space-y-2"></ul>
+    </section>
+
+    <footer class="py-6 text-center text-xs text-gray-500">Сделано для Telegram Mini App • GitHub Pages ready</footer>
+  </div>
+
+<script>
+(function(){
+  // === Telegram theme/init ===
+  const tg = window.Telegram?.WebApp;
+  try{ tg?.ready(); tg?.expand(); }catch(e){}
+  const themeClass = tg?.colorScheme === 'dark' ? 'dark' : '';
+  if(themeClass) document.documentElement.classList.add('dark');
+
+  // === Elements ===
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => Array.from(document.querySelectorAll(s));
+  const el = {
+    input: $('#ingredientsInput'),
+    parse: $('#btnParse'),
+    clear: $('#btnClear'),
+    fav: $('#btnFav'),
+    copy: $('#btnCopy'),
+    share: $('#btnShare'),
+    list: $('#shoppingList'),
+    note: $('#portionNote'),
+    theme: $('#btnTheme'),
+    scaleBtns: $$('[data-scale]'),
+    customScale: $('#customScale'),
+    applyScale: $('#btnApplyScale'),
+    convAmount: $('#convAmount'),
+    convFrom: $('#convFrom'),
+    convTo: $('#convTo'),
+    convResult: $('#convResult'),
+    convHint: $('#convHint'),
+    favList: $('#favList'),
+    clearFav: $('#btnClearFav')
+  };
+
+  // === State ===
+  let scale = 1;
+  const userId = window.Telegram?.WebApp?.initDataUnsafe?.user?.id || 'anon';
+  const LS = (k) => `cookapp:${userId}:${k}`;
+
+  // === Units & densities (simple) ===
+  const units = {
+    pcs:['шт','штука','штуки','яйцо','яйца','яиц'],
+    g:['г','гр','грамм','грамма','граммов'],
+    ml:['мл','миллилитр','миллилитра','миллилитров'],
+    tbsp:['ст.л','ст. л.','стол.л','столовая ложка','ст. ложка'],
+    tsp:['ч.л','ч. л.','чай.л','чайная ложка','ч. ложка'],
+    cup:['стакан','стак.']
+  };
+  // плотности (г/мл) для примитивных конверсий
+  const density = { 'вода':1, 'молоко':1.03, 'масло':0.92 };
+
+  const commonProducts = ['мука','сахар','вода','молоко','масло'];
+
+  // Заполняем селекты конвертера
+  const U = ['г','мл','стакан','ст. л.','ч. л.'];
+  U.forEach(u=>{ el.convFrom.add(new Option(u,u)); el.convTo.add(new Option(u,u)); });
+
+  // === Helpers ===
+  const round = (n) => Math.round(n*100)/100;
+  const toNum = (s) => parseFloat((s||'').toString().replace(',','.')) || 0;
+
+  // примитивный парсер строки ингредиента
+  function parseLine(line){
+    // Примеры: "150 г муки", "1 ст. л. сахара", "2 яйца", "щепотка соли"
+    const l = line.trim().toLowerCase();
+    if(!l) return null;
+
+    // количество + единица + продукт
+    // число (возможен формат 1/2 или 1,5)
+    const frac = l.match(/(\d+\s*\/\s*\d+)/);
+    let qty = 0;
+    if(frac){ const [a,b] = frac[0].split('/').map(x=>parseFloat(x.replace(/\s/g,''))); qty = a/b; }
+    const num = l.match(/\d+[\,\.]?\d*/);
+    if(num) qty = qty || parseFloat(num[0].replace(',','.'));
+
+    // единицы
+    let unit = '';
+    const unitMap = { 'г':'г', 'гр':'г', 'грамм':'г', 'мл':'мл', 'стакан':'стакан', 'ст. л.':'ст. л.', 'столовая':'ст. л.', 'ч. л.':'ч. л.' };
+    for(const key of Object.keys(unitMap)){
+      if(l.includes(key)){ unit = unitMap[key]; break; }
+    }
+
+    // продукт = всё после единицы/числа
+    let product = l.replace(/^[^a-яё]*|\d+[\,\.]?\d*|ст\.\s*л\.|ч\.\s*л\.|г|гр|мл|стакан|шт/gi,'').trim();
+    if(!product) product = l; // fallback
+
+    // особые случаи
+    if(!qty && l.includes('щепот')) { qty = 1; unit = 'щепотка'; }
+
+    return { qty: qty||1, unit: unit||'шт', product };
+  }
+
+  function scaleItem(item){ return { ...item, qty: round(item.qty * scale) }; }
+
+  function renderList(items){
+    el.list.innerHTML = '';
+    items.forEach(it=>{
+      const li = document.createElement('li');
+      li.className = 'flex items-center justify-between gap-3 p-2 rounded-lg bg-white/70 dark:bg-white/5';
+      li.innerHTML = `<span>${it.product}</span><span class="text-sm text-gray-500">${it.qty} ${it.unit}</span>`;
+      el.list.appendChild(li);
+    });
+  }
+
+  function parseAll(){
+    const lines = el.input.value.split(/\n+/);
+    const items = lines.map(parseLine).filter(Boolean).map(scaleItem);
+    renderList(items);
+    localStorage.setItem(LS('last'), JSON.stringify({raw: el.input.value, scale}));
+    return items;
+  }
+
+  function copyList(){
+    const text = Array.from(el.list.querySelectorAll('li')).map(li=>li.textContent.trim()).join('\n');
+    navigator.clipboard.writeText(text).then(()=> toast('Скопировано!'));
+  }
+
+  function toast(msg){ if(tg){ tg.showPopup({message: msg}); } else { alert(msg); } }
+
+  // конвертер (упрощённый)
+  function convert(){
+    const amount = toNum(el.convAmount.value);
+    const from = el.convFrom.value; const to = el.convTo.value;
+    if(!amount){ el.convResult.textContent = '—'; return; }
+
+    // базовые коэффициенты к граммам/мл
+    const toGrams = { 'г':1, 'мл':1, 'стакан':{g:130, ml:240}, 'ст. л.':{g:25, ml:15}, 'ч. л.':{g:8, ml:5} };
+
+    // По умолчанию считаем как мука (для ложек/стаканов):
+    const gPerUnit = {
+      'стакан':130, // мука
+      'ст. л.':25,
+      'ч. л.':8
+    };
+
+    let grams = amount;
+    if(from === 'г') grams = amount;
+    else if(from === 'мл') grams = amount; // вода по плотности ~1
+    else grams = amount * gPerUnit[from];
+
+    let result = grams;
+    if(to === 'г') result = grams;
+    else if(to === 'мл') result = grams; // для воды/молока приблизительно
+    else if(to in gPerUnit) result = grams / gPerUnit[to];
+
+    el.convResult.textContent = `${round(result)} ${to}`;
+  }
+
+  // === Favorites ===
+  function addFav(){
+    const payload = { t: Date.now(), raw: el.input.value, scale };
+    const arr = JSON.parse(localStorage.getItem(LS('fav'))||'[]');
+    arr.unshift(payload); localStorage.setItem(LS('fav'), JSON.stringify(arr));
+    renderFav(); toast('Сохранено в Избранное');
+  }
+  function renderFav(){
+    const arr = JSON.parse(localStorage.getItem(LS('fav'))||'[]');
+    el.favList.innerHTML = '';
+    arr.forEach((f,i)=>{
+      const li = document.createElement('li');
+      li.className = 'p-2 rounded-lg bg-white/70 dark:bg-white/5';
+      const date = new Date(f.t).toLocaleString();
+      li.innerHTML = `<div class="text-xs text-gray-500">${date}</div><pre class="whitespace-pre-wrap text-sm">${f.raw}</pre>`;
+      li.addEventListener('click', ()=>{ el.input.value = f.raw; scale=f.scale||1; el.customScale.value=scale; el.note.textContent = `Коэффициент: ${scale}×`; parseAll(); });
+      el.favList.appendChild(li);
+    });
+  }
+
+  // === Events ===
+  el.parse.addEventListener('click', parseAll);
+  el.clear.addEventListener('click', ()=>{ el.input.value=''; el.list.innerHTML=''; });
+  el.copy.addEventListener('click', copyList);
+  el.share.addEventListener('click', ()=>{
+    const text = Array.from(el.list.querySelectorAll('li')).map(li=>`• ${li.textContent.trim()}`).join('\n');
+    if(tg){ tg.shareToStory?.({ media_url:'', text }); tg.showPopup({message:'Скопируйте и вставьте в канал:\n\n'+text}); }
+    else { copyList(); }
+  });
+  el.fav.addEventListener('click', addFav);
+  el.scaleBtns.forEach(b=> b.addEventListener('click', ()=>{ scale = parseFloat(b.dataset.scale); el.customScale.value = scale; el.note.textContent = `Коэффициент: ${scale}×`; parseAll(); }));
+  el.applyScale.addEventListener('click', ()=>{ scale = toNum(el.customScale.value)||1; el.note.textContent = `Коэффициент: ${scale}×`; parseAll(); });
+  [el.convAmount, el.convFrom, el.convTo].forEach(x=> x.addEventListener('input', convert));
+  el.clearFav.addEventListener('click', ()=>{ localStorage.removeItem(LS('fav')); renderFav(); });
+  el.theme.addEventListener('click', ()=>{ document.documentElement.classList.toggle('dark'); });
+
+  // === Restore ===
+  const last = JSON.parse(localStorage.getItem(LS('last'))||'null');
+  if(last){ el.input.value = last.raw||''; scale = last.scale||1; el.customScale.value=scale; el.note.textContent = `Коэффициент: ${scale}×`; }
+  renderFav();
+})();
+</script>
+</body>
+</html>
